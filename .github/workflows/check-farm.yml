@@ -1,4 +1,4 @@
-name: Windows offline regression
+name: Compare native Windows GUI and remaining groups
 on:
   push:
     branches: [ci/farm-regression]
@@ -9,29 +9,148 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3]
+        build: [20917d3b0bd1246365a833b50be0848322957ba6, e410344e21e21b5cb052e74c4cf5b4fa137d44ee]
+        part: [2, 3]
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     env:
       PYTHONUTF8: "1"
-      QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          ref: e410344e21e21b5cb052e74c4cf5b4fa137d44ee
+          ref: ${{ matrix.build }}
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Install requirements and test dependencies
-        run: python -m pip install -r requirements.txt pytest cryptography
-      - name: Run full test suite by file, including unittest and pytest
-        shell: bash
-        run: |
-          python -u - <<'PYTEST'
-          import subprocess,sys,pathlib
-          tests=sorted(pathlib.Path("tests").glob("test*.py"))
-          group=tests[${{ matrix.part }}::4]
-          print("Files",len(group), "out of",len(tests))
-          raise SystemExit(subprocess.call([sys.executable,"-m","pytest","-v","-rs","--durations=8","--tb=short",*map(str,group)]))
-          PYTEST
+        run: python -m pip install -r requirements.txt pytest pytest-timeout cryptography
+      - name: test_crops
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_crops.py
+      - name: test_cross_device_garden
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_cross_device_garden.py
+      - name: test_desktop_ui
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_desktop_ui.py
+      - name: test_douyin_monitor
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_douyin_monitor.py
+      - name: test_extreme_ui
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_extreme_ui.py
+      - name: test_farm
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_farm.py
+      - name: test_farm_normalization_capture
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_farm_normalization_capture.py
+      - name: test_farm_outfit_profiles
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_farm_outfit_profiles.py
+      - name: test_friend_first_page_limit
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_friend_first_page_limit.py
+      - name: test_friend_game_quota
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_friend_game_quota.py
+      - name: test_friend_identity_replay
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_friend_identity_replay.py
+      - name: test_friend_ocr_deadline
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_friend_ocr_deadline.py
+      - name: test_garden_capture
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_garden_capture.py
+      - name: test_garden_control
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_garden_control.py
+      - name: test_garden_front_consensus
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_garden_front_consensus.py
+      - name: test_garden_launch_fast_recheck
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_garden_launch_fast_recheck.py
+      - name: test_garden_orders
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_garden_orders.py
+      - name: test_garden_overlay_recovery
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_garden_overlay_recovery.py
+      - name: test_garden_wait_status
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_garden_wait_status.py
+      - name: test_harvest_clipped_recovery
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_harvest_clipped_recovery.py
+      - name: test_high_friend_current_policy
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_high_friend_current_policy.py
+      - name: test_high_friend_fast_positions
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_high_friend_fast_positions.py
+      - name: test_high_friend_list
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_high_friend_list.py
+      - name: test_high_friend_roster_dialog
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_high_friend_roster_dialog.py
+      - name: test_high_friend_stall
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_high_friend_stall.py
+      - name: test_high_friend_status
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_high_friend_status.py
+      - name: test_interface
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_interface.py
+      - name: test_linux_push_sender
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_linux_push_sender.py
+      - name: test_manual_profile_read
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_manual_profile_read.py
+      - name: test_manual_profile_ui
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_manual_profile_ui.py
+      - name: test_overlay_control
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_overlay_control.py
+      - name: test_page_positions
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_page_positions.py
+      - name: test_recognition_monitor
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_recognition_monitor.py
+      - name: test_recognition_tools
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_recognition_tools.py
+      - name: test_review_auto_reminder
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_review_auto_reminder.py
+      - name: test_review_friend_picker
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_review_friend_picker.py
+      - name: test_scheduling
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_scheduling.py
+      - name: test_science_outfit_growth
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_science_outfit_growth.py
+      - name: test_seedbar_calibration
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_seedbar_calibration.py
+      - name: test_seedbar_same_frame_scaling
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_seedbar_same_frame_scaling.py
+      - name: test_wireless_garden_recovery
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_wireless_garden_recovery.py
+      - name: test_wol_notifications
+        if: (success() || failure()) && matrix.part == 3
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_wol_notifications.py
+      - name: test_workflow
+        if: (success() || failure()) && matrix.part == 2
+        run: python -m pytest -v -rs --timeout=75 --durations=3 --tb=short tests/test_workflow.py
