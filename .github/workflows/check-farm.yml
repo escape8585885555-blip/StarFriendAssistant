@@ -1,4 +1,4 @@
-name: Check Pillow compatibility and manual calibration
+name: Compare classic interface tests with modal dialogs treated as failures
 on:
   push:
     branches: [ci/farm-regression]
@@ -11,7 +11,7 @@ jobs:
       matrix:
         build: [20917d3b0bd1246365a833b50be0848322957ba6, e410344e21e21b5cb052e74c4cf5b4fa137d44ee]
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 6
     env:
       PYTHONUTF8: "1"
     steps:
@@ -23,18 +23,29 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install requirements and test dependencies
-        run: python -m pip install -r requirements.txt pytest cryptography Pillow==12.3.0
-      - name: Recheck both previously failing cases
-        run: >-
-          python -m pytest -v --tb=short
-          "tests/test_farm.py::FarmTests::test_clipped_rim_tracks_safe_changes_and_rejects_centers_near_or_off_screen"
-          "tests/test_science_outfit_growth.py::test_fixed_grid_is_recognized_independently_of_growth[size0-mixed]"
-      - name: Manual calibration, cross-device and layout recovery
-        if: success() || failure()
-        run: >-
-          python -m pytest -v -rs --tb=short
-          tests/test_manual_farm_corners.py
-          tests/test_cross_device_garden.py
-          tests/test_cached_probe_path.py
-          tests/test_farm_outfit_profiles.py
-          tests/test_science_outfit_growth.py
+        run: python -m pip install -r requirements.txt pytest cryptography pytest-timeout
+      - name: Run test_interface.py without waiting for manual input
+        shell: bash
+        run: |
+          python -u - <<'PYTEST'
+          import pytest, tkinter.messagebox
+          # The clean runner displays an unexpected blocking info box about cloud notifications.
+          # Treat every unexpected modal dialog as a test failure, never as an acknowledgement.
+          class NoModalDialogs:
+              @pytest.fixture(autouse=True)
+              def reject_modal(self, monkeypatch, request):
+                  dialogs = []
+                  def unexpected(message, **options):
+                      dialogs.append(message.options.get('title', 'unknown'))
+                      raise AssertionError(f"Unexpected modal dialog: {dialogs[-1]}")
+                  monkeypatch.setattr(tkinter.messagebox.Message, 'show', unexpected)
+                  yield
+                  if dialogs and not getattr(request.node, "already_failed", False):
+                      pytest.fail(f"Unexpected modal dialogs: {dialogs}")
+              @pytest.hookimpl(hookwrapper=True)
+              def pytest_runtest_makereport(self, item, call):
+                  report = (yield).get_result()
+                  if report.when == "call":
+                      item.already_failed = report.failed
+          raise SystemExit(pytest.main(["-v","-rs","--tb=short","--timeout=45","tests/test_interface.py"], plugins=[NoModalDialogs()]))
+          PYTEST
