@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from farm import FarmRunner, FarmVision, GardenPositionUnavailable, VIRTUAL
+from farm import FarmRunner, FarmStopped, FarmVision, GardenPositionUnavailable, VIRTUAL
 from farm_board import (MANUAL_CORNERS, BoardLayout, board_is_visible, manual_board_fit,
                         same_plot_centers, verify_open_layout)
 from page_positions import PagePositions
@@ -17,7 +17,7 @@ from page_positions import PagePositions
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def garden_sample(board, size):
+def garden_sample(board, size, *, locked_last=False):
     frame = np.full((VIRTUAL[1], VIRTUAL[0], 3), (66, 137, 46), dtype=np.uint8)
     rng = np.random.default_rng(10)
     landmarks = rng.integers(0, 256, (240, 106, 3), dtype=np.uint8)
@@ -27,7 +27,8 @@ def garden_sample(board, size):
             xy = [board.point(r, c) for r, c in ((row-.5, col-.5), (row-.5, col+.5),
                                                   (row+.5, col+.5), (row+.5, col-.5))]
             polygon = np.asarray(xy, dtype=np.int32)
-            cv2.fillConvexPoly(frame, polygon, (43, 109, 165))
+            color = (25, 170, 136) if locked_last and row == 5 else (43, 109, 165)
+            cv2.fillConvexPoly(frame, polygon, color)
             cv2.polylines(frame, [polygon], True, (142, 192, 231), thickness=8)
     return Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)).resize(size)
 
@@ -142,3 +143,61 @@ def test_manual_corners_real_purple_garden_replay(tmp_path):
         assert runner.calibrate_decorated_board(image, False, lambda _: 0, choose_corners=lambda _:
             phone_corners(BoardLayout(496, 1150, 86.65, 41.48), image.size))
     assert len(runner.vision.detect_grid(image.copy())) == 24
+
+
+def test_manual_corners_include_locked_row_but_never_save_it_as_soil(tmp_path):
+    board = BoardLayout(490, 1107, 77, 37)
+    image = garden_sample(board, (1320, 2848), locked_last=True)
+    assets = ROOT / 'assets' / 'farm'
+    runner = FarmRunner(SimpleNamespace(device='phone'), assets, tmp_path, '检测', 1,
+                        assets / 'yellow.png', Event(), Mock())
+    runner.vision.positions = PagePositions(tmp_path, 'phone', image.size, 'farm')
+    runner.vision.is_garden_frame = Mock(return_value=True)
+    runner.vision.clear_garden_frame = Mock(return_value=True)
+    runner.is_reward_popup = Mock(return_value=False)
+    runner.screenshot = Mock(return_value=image.copy())
+    runner.vision.preview_layouts = Mock(return_value=([], False))
+    assert runner.calibrate_decorated_board(image, False, lambda _: 0,
+                                             choose_corners=lambda _: phone_corners(board, image.size))
+
+    frame = runner.vision.bgr(image)
+    saved = runner.vision.confirmed_outfit_layout(frame)
+    assert saved.manual and same_plot_centers(saved, board, 8)
+    assert not verify_open_layout(frame, board)
+    assert runner.vision.detect_grid(image.copy()) == [(r, c) for r in range(5) for c in range(4)]
+
+    runner.vision.remember_verified_frame(image, saved, from_outfit_profile=True, unchanged_pose=True)
+    runner.daily_grid_identity = Mock(return_value={'fingerprint': 'a'*64})
+    runner.read_daily_grid = Mock(return_value=([[r, c] for r in range(6) for c in range(4)], False))
+    with pytest.raises(FarmStopped, match='当前地块与今日检测结果不一致'):
+        runner.detect_daily_grid(image)
+
+    # With a slightly shifted fit the brown rim can look like a 21st plot.
+    rim = frame.copy()
+    x, y = saved.point(5, 3)
+    rim[y-4:y+7, x+18:x+40] = (43, 109, 165)
+    assert not verify_open_layout(rim, saved, confirmed=True)
+
+    # Small brown patches can fool the two per-plot samples but not the broad green check.
+    spots = frame.copy()
+    for dx in (-30, 30):
+        spots[y+2:y+7, x+dx-4:x+dx+4] = (43, 109, 165)
+    with pytest.raises(GardenPositionUnavailable, match='末排绿色地块'):
+        runner.vision.detect_grid(image, layout=saved, calibrated=True, normalized_frame=spots)
+
+    for cell in ((5, 1), (2, 2)):
+        blocked = frame.copy()
+        x, y = board.point(*cell)
+        blocked[y-18:y+18, x-45:x+45] = 0
+        assert not verify_open_layout(blocked, saved, confirmed=True)
+        assert not manual_board_fit(blocked, phone_corners(board, VIRTUAL))
+
+
+def test_green_plants_with_soil_on_both_sides_keep_the_full_grid():
+    board = BoardLayout(490, 1107, 77, 37, manual=True)
+    vision = FarmVision(ROOT / 'assets' / 'farm')
+    frame = vision.bgr(garden_sample(board, (1320, 2848)))
+    for col in range(4):
+        x, y = board.point(5, col)
+        frame[y-10:y+10, x-13:x+13] = (25, 170, 136)
+    assert verify_open_layout(frame, board)

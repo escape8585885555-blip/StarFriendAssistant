@@ -600,6 +600,35 @@ def front_edges_match(soil, layout):
     return True
 
 
+def green_last_row(frame, layout, *, centers_only=False):
+    if centers_only:
+        w, h, minimum = round(layout.dx / 10), round(layout.dy / 10), .70
+    else:
+        w, h, minimum = round(layout.dx / 2), round(layout.dy / 4), .90
+    for col in range(4):
+        x, y = layout.point(5, col)
+        patch = frame[y-h:y+h+1, x-w:x+w+1]
+        if patch.shape[:2] != (2*h+1, 2*w+1):
+            return False
+        hue, sat, val = cv2.split(cv2.cvtColor(patch, cv2.COLOR_BGR2HSV))
+        if ((hue >= 35) & (hue <= 95) & (sat > 60) & (val > 40)).mean() < minimum:
+            return False
+    return True
+
+
+def _manual_plot_support(frame, layout, soil, count):
+    if count >= 21:
+        # A shifted fit may sample the brown rim while all four centers are green.
+        # Green crops still have soil on both sides of each plant.
+        return (not green_last_row(frame, layout, centers_only=True)
+                or all(probe_tile_supported(frame, layout, (5, c), soil=soil) for c in range(4)))
+    # A fully locked row leaves only 20 plots. Verify all 20 independently and
+    # require broad green interiors on the other four, never just missing soil.
+    return (count == 20 and green_last_row(frame, layout)
+            and all(probe_tile_supported(frame, layout, cell, soil=soil)
+                    for cell in product(range(5), range(4))))
+
+
 def verify_open_layout(frame, layout, *, confirmed=False):
     if not board_centers_are_safe(layout, frame, clipped=not board_is_visible(layout, frame)):
         return False
@@ -609,8 +638,12 @@ def verify_open_layout(frame, layout, *, confirmed=False):
         return False
     soil = soil_pixels(frame)
     visible_plots = soil_support(soil, layout)
-    required = 21 if layout.manual or board_is_visible(layout, frame) else 23
-    if visible_plots >= required:
+    if layout.manual:
+        if _manual_plot_support(frame, layout, soil, visible_plots):
+            return True
+        if visible_plots >= 21:
+            return False  # Conflicting rim and green centers.
+    elif visible_plots >= (21 if board_is_visible(layout, frame) else 23):
         return True
     # A crop can hide a near-center soil patch without hiding the front rim.
     # This evidence can revalidate an existing grid, but cannot initialize one.
@@ -834,7 +867,8 @@ def manual_board_fit(frame, corners):
     layouts = []
     for i in passing[np.argsort(scores[passing])[::-1]]:
         layout = BoardLayout(*map(float, guesses[indices[i]]), manual=True)
-        if (board_centers_are_safe(layout, frame) and soil_support(soil, layout) >= 21
+        if (board_centers_are_safe(layout, frame)
+                and _manual_plot_support(frame, layout, soil, soil_support(soil, layout))
                 and not any(same_plot_centers(layout, old, 5) for old in layouts)):
             layouts.append(layout)
             if len(layouts) == 8:

@@ -20,7 +20,7 @@ from farm_board import (BoardLayout, CalibratedBoard, board_centers_are_safe, bo
                         board_surface_shift, board_step_drift, nearby_plot_centers, fit_repeated_board,
                         fit_front_supported_board, front_supported_layouts, corroborated_front_layout,
                         fits_static_front_rim, clipped_corner_candidates,
-                        probe_tile_supported, board_scenery_shift,
+                        probe_tile_supported, board_scenery_shift, green_last_row,
                         surface_samples, match_surface_samples)
 from garden_capture import CaptureUnavailable
 from page_positions import PreviewPositions, REFERENCE_SIZE, around, locate_template, map_point
@@ -1088,6 +1088,7 @@ class FarmVision:
         if verified is not None and verified[0] is image and verified[1] == layout:
             calibrated = True
         frame = self.bgr(image) if normalized_frame is None else normalized_frame
+        locked_row = layout.manual and green_last_row(frame, layout)
         if (layout.dx, layout.dy) != (90, 42):
             # Sample the same part of each tile as in the original viewport.
             width = round(frame.shape[1] * 90 / layout.dx)
@@ -1146,6 +1147,8 @@ class FarmVision:
                             if not allow_uncertain:
                                 raise FarmStopped(f'地块 ({row+1},{col+1}) 被遮挡或识别不清，请检查画面。')
                             uncertain.append((row, col))
+        if locked_row and any(row == 5 for row, _ in positions + uncertain):
+            raise GardenPositionUnavailable('末排绿色地块与采样结果冲突，请重新核对四角位置。')
         if not positions and not (allow_uncertain and uncertain):
             raise FarmStopped('没有可靠识别到已解锁地块，请检查花园画面。')
         return (positions, uncertain) if allow_uncertain else positions
@@ -1838,7 +1841,9 @@ class FarmRunner:
                 and old is not None and len(old) == MAX_DEVICE_BATCH
                 and isinstance(self.vision, FarmVision) and not self.slow_mode_enabled()
                 and getattr(self.vision, 'verified_unchanged_outfit_pose', False)
-                and self.vision.used_outfit_profile(image))
+                and self.vision.used_outfit_profile(image)
+                # Manual corners include locked tiles. Recount before trusting a saved full grid.
+                and not self.vision.verified_garden_frame[1].manual)
         try:
             paired = getattr(self, '_paired_full_grid', None)
             if (not force and paired is not None and paired[0] is image

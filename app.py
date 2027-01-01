@@ -3288,7 +3288,8 @@ class App:
             return
         window = self.dialog_window('手动标记四角地块中心', transient=True)
         names = ('最上方', '最右侧', '最下方', '最左侧')
-        ttk.Label(window, text='在电脑截图上按「上 → 右 → 下 → 左」点击四个角落地块的土面中心。'
+        ttk.Label(window, text='按「上 → 右 → 下 → 左」点击整块花园（6 行 × 4 列）的四角地块中心。'
+                               '绿色未解锁地块也要算在内，不要只圈已开垦的地。'
                                '有作物时标在根部，不点花顶或底座外边；底座贴边不影响校准。',
                   wraplength=470).pack(padx=12, pady=6)
         prompt = ttk.Label(window, text='')
