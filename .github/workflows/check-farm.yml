@@ -6,6 +6,10 @@ permissions:
   contents: read
 jobs:
   windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
     runs-on: windows-latest
     timeout-minutes: 25
     env:
@@ -15,14 +19,19 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          ref: 20917d3b0bd1246365a833b50be0848322957ba6
+          ref: e410344e21e21b5cb052e74c4cf5b4fa137d44ee
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Install requirements and test dependencies
         run: python -m pip install -r requirements.txt pytest cryptography
-      - name: Run unittest suite from README
-        run: python -m unittest discover -s tests
-      - name: Run all pytest cases including parameterized checks
-        if: success() || failure()
-        run: python -m pytest -q tests --tb=short
+      - name: Run full test suite by file, including unittest and pytest
+        shell: bash
+        run: |
+          python -u - <<'PYTEST'
+          import subprocess,sys,pathlib
+          tests=sorted(pathlib.Path("tests").glob("test*.py"))
+          group=tests[${{ matrix.part }}::4]
+          print("Files",len(group), "out of",len(tests))
+          raise SystemExit(subprocess.call([sys.executable,"-m","pytest","-v","-rs","--durations=8","--tb=short",*map(str,group)]))
+          PYTEST
