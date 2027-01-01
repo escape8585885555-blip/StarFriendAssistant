@@ -1,0 +1,28 @@
+name: Windows offline regression
+on:
+  push:
+    branches: [ci/farm-regression]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: "1"
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: 20917d3b0bd1246365a833b50be0848322957ba6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install requirements and test dependencies
+        run: python -m pip install -r requirements.txt pytest cryptography
+      - name: Run unittest suite from README
+        run: python -m unittest discover -s tests
+      - name: Run all pytest cases including parameterized checks
+        if: success() || failure()
+        run: python -m pytest -q tests --tb=short
